@@ -1,0 +1,16 @@
+# ragas>=0.4 still unconditionally imports a legacy langchain-community module
+# (langchain_community.chat_models.vertexai) at load time. That module was
+# removed in langchain-community 0.4.2+, so langchain-community must stay
+# pinned to 0.4.1 or ragas fails to import entirely.
+ragas>=0.4.3
+langchain-community==0.4.1
+openai>=1.40.0
+
+# Needed to parse PDF files in docs/ (langchain_community.document_loaders.PyPDFLoader)
+pypdf>=4.0.0
+
+# Used directly for CSV I/O and the retrieval similarity search
+pandas>=2.0.0
+numpy>=1.24.0
+
+rapidfuzz
