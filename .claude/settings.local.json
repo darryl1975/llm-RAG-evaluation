@@ -1,8 +1,0 @@
-{
-  "permissions": {
-    "allow": [
-      "Read(//private/tmp/ragaspkg/**)",
-      "Bash(unzip -p ragas-0.4.3-py3-none-any.whl ragas-0.4.3.dist-info/METADATA)"
-    ]
-  }
-}
