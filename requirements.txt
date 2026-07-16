@@ -14,3 +14,7 @@ pandas>=2.0.0
 numpy>=1.24.0
 
 rapidfuzz
+
+# Load credentials from .env and send traces/scores to Langfuse
+python-dotenv
+langfuse>=3.0.0

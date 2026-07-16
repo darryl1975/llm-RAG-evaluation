@@ -15,6 +15,7 @@ from ragas.metrics.collections import AnswerCorrectness, AnswerRelevancy, Contex
 from tenacity import AsyncRetrying, stop_after_attempt, wait_random_exponential
 
 import config
+from langfuse_client import langfuse
 from load_documents import load_documents
 from rag_pipeline import SimpleRAG
 
@@ -25,6 +26,7 @@ class EvalResult(BaseModel):
     retrieved_contexts: list[str]
     reference: str
     synthesizer_name: str
+    trace_id: str
     context_recall: float
     faithfulness: float
     answer_relevancy: float
@@ -32,17 +34,27 @@ class EvalResult(BaseModel):
 
 
 def _answer_questions(df: pd.DataFrame, rag: SimpleRAG, max_workers: int = 8) -> list[dict]:
-    """Run the RAG pipeline over every question, in parallel (I/O bound OpenAI calls)."""
+    """Run the RAG pipeline over every question, in parallel (I/O bound OpenAI calls).
+
+    Each question/answer round-trip is logged to Langfuse as its own trace so it
+    can later be scored with the ragas metrics computed below.
+    """
 
     def _answer_row(item):
         idx, row = item
-        answer, contexts = rag.answer(row["user_input"])
+        with langfuse.start_as_current_observation(
+            name="rag-query", as_type="span", input={"question": row["user_input"]}
+        ) as span:
+            answer, contexts = rag.answer(row["user_input"])
+            span.update(output=answer, metadata={"retrieved_contexts": contexts})
+            trace_id = langfuse.get_current_trace_id()
         return {
             "user_input": row["user_input"],
             "response": answer,
             "retrieved_contexts": contexts,
             "reference": str(row.get("reference", "")),
             "synthesizer_name": str(row.get("synthesizer_name", "")),
+            "trace_id": trace_id,
         }
 
     rows = [None] * len(df)
@@ -124,6 +136,7 @@ async def run_batch_evaluation() -> pd.DataFrame:
             retrieved_contexts=row["retrieved_contexts"],
             reference=row["reference"],
             synthesizer_name=row["synthesizer_name"],
+            trace_id=row["trace_id"],
             context_recall=context_recall_result.value,
             faithfulness=faithfulness_result.value,
             answer_relevancy=answer_relevancy_result.value,
@@ -136,7 +149,24 @@ async def run_batch_evaluation() -> pd.DataFrame:
     result_df = result.to_pandas()
     result_df.to_csv(config.EVAL_RESULTS_CSV, index=False)
     print(f"Saved evaluation results to '{config.EVAL_RESULTS_CSV}'.")
+
+    push_scores_to_langfuse(result_df)
     return result_df
+
+
+def push_scores_to_langfuse(result_df: pd.DataFrame) -> None:
+    """Attach each row's ragas metrics to its Langfuse trace as scores."""
+    metrics = ["context_recall", "faithfulness", "answer_relevancy", "correctness"]
+    for _, row in result_df.iterrows():
+        for metric in metrics:
+            langfuse.create_score(
+                trace_id=row["trace_id"],
+                name=metric,
+                value=float(row[metric]),
+                data_type="NUMERIC",
+            )
+    langfuse.flush()
+    print(f"Pushed {len(result_df)} rows x {len(metrics)} ragas scores to Langfuse.")
 
 
 if __name__ == "__main__":

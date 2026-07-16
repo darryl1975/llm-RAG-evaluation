@@ -1,5 +1,9 @@
 import os
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 if not OPENAI_API_KEY:
     raise RuntimeError(
@@ -31,3 +35,8 @@ EVAL_CONCURRENCY = int(os.environ.get("RAG_EVAL_CONCURRENCY", 3))
 
 # --- systemic failure analysis --------------------------------------------
 FAILURE_THRESHOLD = float(os.environ.get("RAG_FAILURE_THRESHOLD", 0.5))
+
+# --- Langfuse (tracing + score reporting) ---------------------------------
+LANGFUSE_PUBLIC_KEY = os.environ.get("LANGFUSE_PUBLIC_KEY")
+LANGFUSE_SECRET_KEY = os.environ.get("LANGFUSE_SECRET_KEY")
+LANGFUSE_HOST = os.environ.get("LANGFUSE_HOST", "https://cloud.langfuse.com")
